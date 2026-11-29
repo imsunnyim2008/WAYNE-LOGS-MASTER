@@ -231,5 +231,5 @@ loadVirtualBank().catch(error=>{$("dvaStatus").textContent=error.message||"Bank-
   document.getElementById("sideLogout").hidden=false;
   document.getElementById("sideLogout").onclick=()=>{localStorage.removeItem("wayneToken");localStorage.removeItem("wayneUser");location.href="login.html"};
   window.addEventListener("hashchange",()=>{if(location.hash==="#transactions"){$("transactionHistory").open=true;$("transactions").scrollIntoView({block:"start"})}});load().then(verifyReturn).catch(x=>show(x.message));
-</script><nav class="wayne-utility-links" aria-label="Website utilities"><a href="/status">System status</a><button id="wayneInstall" type="button" hidden>Install app</button></nav></body></html>
+</script><nav class="wayne-utility-links" aria-label="Website utilities"><a href="/funding-receipt">Funding receipts</a><a href="/status">System status</a><button id="wayneInstall" type="button" hidden>Install app</button></nav></body></html>
 

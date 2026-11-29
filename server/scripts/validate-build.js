@@ -17,7 +17,7 @@ function collectJs(directory){
   return files;
 }
 
-const files=[...collectJs(serverRoot),...['app.js','admin.js','wallet-admin.js','config.js','pwa.js','sw.js','status.js','operations.js'].map(name=>path.join(projectRoot,name)).filter(fs.existsSync)];
+const files=[...collectJs(serverRoot),...['app.js','admin.js','wallet-admin.js','config.js','pwa.js','sw.js','status.js','operations.js','funding-receipt.js'].map(name=>path.join(projectRoot,name)).filter(fs.existsSync)];
 for(const file of files){
   try{new vm.Script(fs.readFileSync(file,"utf8"),{filename:file})}
   catch(error){failures.push(`${path.relative(projectRoot,file)}: ${error.message}`)}

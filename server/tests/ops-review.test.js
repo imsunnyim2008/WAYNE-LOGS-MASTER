@@ -1,0 +1,12 @@
+"use strict";
+const assert=require("node:assert/strict"),{searchQuery,walletReceipt,riskSummary}=require("../services/opsReview");
+assert.deepEqual(searchQuery("customer","Example@Example.com"),{role:"user",email:"example@example.com"});
+for(const v of [{ $ne:null },".*","",null])assert.throws(()=>searchQuery("payment",v));
+assert.throws(()=>searchQuery("support","123"));
+const t={type:"deposit",status:"completed",currency:"NGN",amountKobo:100,reference:"example-ref",provider:"paystack",verifiedAt:new Date()};
+assert.equal(walletReceipt(t).amountKobo,100);
+assert.equal(walletReceipt({...t,status:"pending"}),null);
+assert.equal(walletReceipt({...t,type:"purchase"}),null);
+assert.equal(walletReceipt({...t,amountKobo:NaN}),null);
+assert.equal(riskSummary({failedLogins:5})[0].count,5);
+console.log("Operations review tests passed");
