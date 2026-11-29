@@ -1,22 +1,27 @@
 "use strict";
 const mongoose=require("mongoose");
+const crypto=require("crypto");
 const Product=require("../models/Product");
 const MENU={keyboard:[[{text:"📦 Products"},{text:"🗃️ Inventory"}]],resize_keyboard:true,is_persistent:true};
 function allowedIds(value){return new Set(String(value||"").split(",").map(x=>x.trim()).filter(x=>/^[1-9][0-9]{0,15}$/.test(x)))}
 function privateSender(message){if(message?.chat?.type!=="private"||message?.from?.is_bot||!message.from?.id||String(message.chat.id)!==String(message.from.id))return null;return String(message.from.id)}
-function start({token=process.env.TELEGRAM_ADMIN_BOT_TOKEN,adminIds=process.env.TELEGRAM_ADMIN_IDS,fetcher=global.fetch}={}){
+function start({app,token=process.env.TELEGRAM_ADMIN_BOT_TOKEN,adminIds=process.env.TELEGRAM_ADMIN_IDS,fetcher=global.fetch}={}){
   if(!token){console.log("Telegram admin bot: disabled (no token)");return ()=>{}}
   if(!/^\d+:[A-Za-z0-9_-]+$/.test(token)){console.warn("Telegram admin bot: invalid token format");return ()=>{}}
   const admins=allowedIds(adminIds);
-  let stopped=false,offset=0,timer,controller,failures=0,initialized=false;
+  if(!app||typeof app.post!=="function")throw new Error("Telegram webhook requires an Express app");
+  const secret=crypto.createHmac("sha256",token).update("wayne-admin-webhook-v1").digest("hex");
+  const webhook="https://wayne-logs-master-api.onrender.com/api/telegram/admin-hook";
+  let stopped=false,timer,failures=0;
+  const controllers=new Set();
   async function call(method,body){
-    controller=new AbortController();const deadline=setTimeout(()=>controller?.abort(),method==="getUpdates"?32000:12000);deadline.unref?.();
+    const controller=new AbortController();controllers.add(controller);const deadline=setTimeout(()=>controller.abort(),12000);deadline.unref?.();
     try{
       const r=await fetcher("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:controller.signal});
       const data=await r.json();
       if(!r.ok||!data.ok){const e=new Error("Telegram API error");e.status=Number(data.error_code||r.status);e.retryAfter=Number(data.parameters?.retry_after||0);throw e}
       return data.result;
-    }finally{clearTimeout(deadline);controller=null}
+    }finally{clearTimeout(deadline);controllers.delete(controller)}
   }
   async function send(id,text,keyboard){await call("sendMessage",{chat_id:id,text,...(keyboard?{reply_markup:MENU}:{reply_markup:{remove_keyboard:true}})})}
   async function handle(update){
@@ -40,32 +45,29 @@ function start({token=process.env.TELEGRAM_ADMIN_BOT_TOKEN,adminIds=process.env.
     }
     await send(id,"Choose a menu button. Do not paste private credentials here.",true);
   }
-  function schedule(ms){if(stopped)return;timer=setTimeout(poll,ms);timer.unref?.()}
-  async function poll(){
+  app.post("/api/telegram/admin-hook",async(req,res)=>{
+    const header=req.get("X-Telegram-Bot-Api-Secret-Token")||"";
+    const a=Buffer.from(header),b=Buffer.from(secret);
+    if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.sendStatus(403);
+    if(stopped)return res.sendStatus(503);
+    if(!Number.isSafeInteger(req.body?.update_id))return res.sendStatus(400);
+    try{await handle(req.body);return res.sendStatus(200)}
+    catch(e){console.warn("Telegram admin bot: command failed"+(e.status?" ("+e.status+")":""));return res.sendStatus(503)}
+  });
+  async function register(){
     if(stopped)return;
     try{
-      if(!initialized){
-        const profile=await call("getMe",{});if(stopped)return;
-        console.log("Telegram admin bot: connected @"+String(profile.username||"bot").replace(/[^A-Za-z0-9_]/g,""));
-        console.log("Telegram admin bot: "+(admins.size?"admin allowlist configured":"awaiting admin allowlist; /id only"));
-        initialized=true;
-      }
-      const updates=await call("getUpdates",{offset,timeout:25,limit:20,allowed_updates:["message"]});
+      const info=await call("getWebhookInfo",{});
       if(stopped)return;
-      for(const update of updates||[]){
-        if(stopped)return;
-        offset=Math.max(offset,Number(update.update_id)+1);
-        try{await handle(update)}catch(e){console.warn("Telegram admin bot: command failed"+(e.status?" ("+e.status+")":""));if(e.retryAfter)throw e}
-      }
-      failures=0;schedule(250);
-    }catch(e){
+      await call("setWebhook",{url:webhook,secret_token:secret,allowed_updates:["message"],max_connections:1,drop_pending_updates:false});
       if(stopped)return;
-      failures++;const delay=Math.min(60000,1000*2**Math.min(failures,6));
-      console.warn("Telegram admin bot: polling unavailable"+(e.status?" ("+e.status+")":""));
-      schedule(Math.max(delay,(e.retryAfter||0)*1000));
-    }
+      console.log("Telegram admin bot: webhook active; "+(admins.size?"admin allowlist configured":"awaiting admin allowlist"));
+      if(info.url!==webhook){
+        for(const id of admins){try{await send(id,"WAYNE LOGS ADMIN\n\nMenu updated. Select Products or Inventory below.",true)}catch(e){console.warn("Telegram admin bot: menu refresh failed"+(e.status?" ("+e.status+")":""))}}
+      }
+    }catch(e){if(stopped)return;failures++;console.warn("Telegram admin bot: webhook registration failed"+(e.status?" ("+e.status+")":""));timer=setTimeout(register,Math.max(Math.min(60000,1000*2**Math.min(failures,6)),(e.retryAfter||0)*1000));timer.unref?.()}
   }
-  schedule(1000);
-  return ()=>{stopped=true;clearTimeout(timer);controller?.abort()};
+  timer=setTimeout(register,1500);timer.unref?.();
+  return ()=>{stopped=true;clearTimeout(timer);for(const controller of controllers)controller.abort()};
 }
 module.exports={start,allowedIds,privateSender};

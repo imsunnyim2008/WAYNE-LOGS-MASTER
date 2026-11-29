@@ -136,6 +136,7 @@ app.get("/api/test",(req,res)=>res.json({success:true,message:"Backend online"})
 app.get("/health/live",(req,res)=>res.json({status:"ok",service:"wayne-logs-api",uptimeSeconds:Math.floor(process.uptime()),timestamp:new Date().toISOString()}));
 app.get("/health/ready",async(req,res)=>{const connected=mongoose.connection.readyState===1;let database=connected;try{if(connected)await mongoose.connection.db.admin().ping();else database=false}catch{database=false}res.status(database?200:503).json({status:database?"ready":"not_ready",database:database?"connected":"unavailable",uptimeSeconds:Math.floor(process.uptime()),timestamp:new Date().toISOString()})});
 app.get("/api/health",(req,res)=>res.status(mongoose.connection.readyState===1?200:503).json({success:mongoose.connection.readyState===1,status:mongoose.connection.readyState===1?"ready":"not_ready",startedAt:runtime.startedAt,requests:runtime.requests,version:process.env.RENDER_GIT_COMMIT||process.env.APP_VERSION||"unknown"}));
+const stopTelegramAdminBot=require("./services/telegramAdminBot").start({app});
 app.use("/api",(req,res)=>res.status(404).json({message:"API route not found."}));
 app.use((error,req,res,next)=>{if(res.headersSent)return next(error);const invalidJson=error instanceof SyntaxError&&error.status===400&&"body" in error,blocked=error?.message==="Origin not allowed",status=invalidJson?400:blocked?403:Number(error?.status||error?.statusCode)||500;if(status>=500)console.error(`[${req.requestId||"no-request-id"}] Request failed:`,error?.message||error);res.status(status).json({message:invalidJson?"The request contains invalid JSON.":blocked?"This website origin is not allowed.":status>=500?"The server could not complete this request.":error.message||"Request failed.",requestId:req.requestId})});
 const PORT=process.env.PORT||5000;
@@ -174,7 +175,6 @@ httpServer.requestTimeout=Number(process.env.REQUEST_TIMEOUT_MS||30000);
 httpServer.headersTimeout=Math.max(httpServer.requestTimeout+5000,35000);
 httpServer.keepAliveTimeout=5000;
 connectDatabase();
-const stopTelegramAdminBot=require("./services/telegramAdminBot").start();
 async function shutdown(signal){
   if(shuttingDown)return;
   shuttingDown=true;
