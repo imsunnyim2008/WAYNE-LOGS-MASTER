@@ -1,0 +1,10 @@
+"use strict";
+const assert=require("node:assert/strict"),{validateWindow,visible}=require("../services/announcementWindow");
+const a="2026-12-01T10:00:00.000Z",b="2026-12-01T11:00:00.000Z",window=validateWindow(a,b);
+assert.equal(visible({announcementEnabled:true,...window},new Date(a)),true);
+assert.equal(visible({announcementEnabled:true,...window},new Date(b)),false);
+assert.equal(visible({announcementEnabled:true,...window},new Date("2026-12-01T09:59:59.000Z")),false);
+assert.equal(visible({announcementEnabled:false,...window},new Date(a)),false);
+assert.equal(visible({announcementEnabled:true,...validateWindow(null,null)},new Date(a)),true);
+assert.throws(()=>validateWindow(b,a));assert.throws(()=>validateWindow("bad",null));assert.throws(()=>validateWindow("2026-02-31T00:00:00.000Z",null));
+console.log("Announcement scheduling tests passed");
