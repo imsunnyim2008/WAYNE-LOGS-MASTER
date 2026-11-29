@@ -11,7 +11,7 @@ const emailService=require("../services/emailService");
 const adminLoginIdentifier=require("../services/adminLoginIdentifier");
 const verification=require("./emailVerificationController");
 const verificationTokens=require("../services/verificationTokens");
-const token=u=>jwt.sign({id:u._id,role:u.role,sv:Number(u.sessionVersion||0)},process.env.JWT_SECRET,{expiresIn:["admin","staff"].includes(u.role)?"2h":"7d"});
+const token=require("../services/customerSessions").issue;
 const allowLoginWarning=require("../services/securityControls").createAlertGate();
 const attempts=new Map(),WINDOW=15*60*1000,MAX_ATTEMPTS=5;
 function attemptKey(req,email){return String(req.ip||req.socket?.remoteAddress||"")+"|"+String(email||"").toLowerCase()}
@@ -58,7 +58,7 @@ exports.register=async(req,res)=>{
       }catch(error){emailFailed=true;throw error}
       return res.status(201).json({success:true,verificationRequired:true,message:"Check your email for your secure verification link. Verify your address before signing in."});
     }
-    res.status(201).json({success:true,token:token(u),user:safe(u)});
+    res.status(201).json({success:true,token:await token(u,req),user:safe(u)});
   }catch(e){
     if(createdUser?._id){
       await Referral.deleteMany({referredUser:createdUser._id}).catch(()=>{});
@@ -92,7 +92,7 @@ exports.login=async(req,res)=>{
       return res.json({success:true,requiresTwoFactor:true,challenge,message:"Enter the code from your authenticator app or a recovery code."});
     }
     if(u.role==="admin")AuditLog.create({admin:u._id,action:"auth.login",entity:"security",summary:"Administrator signed in.",ipAddress:String(req.ip||"").slice(0,100),userAgent:String(req.get("user-agent")||"").slice(0,300)}).catch(()=>{});
-    res.json({success:true,token:token(u),user:safe(u)});
+    res.json({success:true,token:await token(u,req),user:safe(u)});
   }catch(e){console.error("Login error:",e);res.status(500).json({message:"Could not login."});}
 };
 exports.me=async(req,res)=>{try{try{req.user.referralCode=await referralService.ensureReferralCode(req.user)}catch(error){console.error("Referral ID profile error:",error)}try{req.user.wayneId=await wayneIdService.ensureWayneId(req.user)}catch(error){console.error("WAYNE ID profile error:",error)}res.json({success:true,user:safe(req.user)})}catch(e){res.status(500).json({message:"Could not load profile."})}};
@@ -112,7 +112,7 @@ exports.adminTemporaryPassword=async(req,res)=>{try{
 }catch(e){res.status(500).json({message:"Could not create a temporary password."})}};
 exports.changeTemporaryPassword=async(req,res)=>{try{
   res.set("Cache-Control","no-store");
-  if(!req.user.mustChangePassword)return res.status(400).json({message:"This account does not require a password change."});const password=String(req.body.password||"");if(password.length<8||!/[a-z]/.test(password)||!/[A-Z]/.test(password)||!/\d/.test(password))return res.status(400).json({message:"Use at least 8 characters with uppercase, lowercase and a number."});const user=await User.findById(req.user._id);if(!user||!user.mustChangePassword)return res.status(400).json({message:"Password change is no longer required."});if(await bcrypt.compare(password,user.password))return res.status(400).json({message:"Your new password cannot be the temporary password."});user.password=await bcrypt.hash(password,12);user.mustChangePassword=false;user.temporaryPasswordUsedAt=null;user.sessionVersion=Number(user.sessionVersion||0)+1;await user.save();res.json({success:true,token:token(user),user:safe(user),message:"Your private password was created successfully."});
+  if(!req.user.mustChangePassword)return res.status(400).json({message:"This account does not require a password change."});const password=String(req.body.password||"");if(password.length<8||!/[a-z]/.test(password)||!/[A-Z]/.test(password)||!/\d/.test(password))return res.status(400).json({message:"Use at least 8 characters with uppercase, lowercase and a number."});const user=await User.findById(req.user._id);if(!user||!user.mustChangePassword)return res.status(400).json({message:"Password change is no longer required."});if(await bcrypt.compare(password,user.password))return res.status(400).json({message:"Your new password cannot be the temporary password."});user.password=await bcrypt.hash(password,12);user.mustChangePassword=false;user.temporaryPasswordUsedAt=null;user.sessionVersion=Number(user.sessionVersion||0)+1;await user.save();res.json({success:true,token:await token(user,req),user:safe(user),message:"Your private password was created successfully."});
 }catch(e){res.status(500).json({message:"Could not change the password."})}};
 
 
@@ -130,7 +130,7 @@ exports.changePassword=async(req,res)=>{try{
   if(password.length<8||!/[a-z]/.test(password)||!/[A-Z]/.test(password)||!/[0-9]/.test(password))return res.status(400).json({message:"Use at least 8 characters with uppercase, lowercase and a number."});
   const user=await User.findById(req.user._id);if(!user||!(await bcrypt.compare(currentPassword,user.password)))return res.status(403).json({message:"Your current password is incorrect."});
   if(await bcrypt.compare(password,user.password))return res.status(400).json({message:"Choose a password you have not just used."});
-  user.password=await bcrypt.hash(password,12);user.mustChangePassword=false;user.temporaryPasswordUsedAt=null;user.sessionVersion=Number(user.sessionVersion||0)+1;await user.save();res.json({success:true,token:token(user),user:safe(user),message:"Password changed successfully."});
+  user.password=await bcrypt.hash(password,12);user.mustChangePassword=false;user.temporaryPasswordUsedAt=null;user.sessionVersion=Number(user.sessionVersion||0)+1;await user.save();res.json({success:true,token:await token(user,req),user:safe(user),message:"Password changed successfully."});
 }catch(e){res.status(500).json({message:"Could not change password."})}};
 exports.logoutAll=async(req,res)=>{try{await User.updateOne({_id:req.user._id},{$inc:{sessionVersion:1}});res.json({success:true,message:"All devices have been logged out."})}catch(e){res.status(500).json({message:"Could not end account sessions."})}};
 exports.updatePreferences=async(req,res)=>{try{
@@ -152,7 +152,7 @@ exports.verifyTwoFactorLogin=async(req,res)=>{
       return res.status(401).json({message:"Code incorrect, expired or already used."});
     }
     AuditLog.create({admin:user._id,action:"auth.2fa_login",entity:"security",summary:"Administrator completed two-factor login.",ipAddress:String(req.ip||"").slice(0,100),userAgent:String(req.get("user-agent")||"").slice(0,300)}).catch(()=>{});
-    return res.json({success:true,token:token(user),user:safe(user)});
+    return res.json({success:true,token:await token(user,req),user:safe(user)});
   }catch(error){return res.status(401).json({message:"Verification session expired. Sign in again."});}
 };
 
@@ -162,11 +162,11 @@ const mongoose=require("mongoose");
 const googleHash=s=>crypto.createHash("sha256").update(s).digest("hex");
 const googleRandom=()=>crypto.randomBytes(32).toString("hex");
 const googleValidSecret=s=>typeof s==="string"&&/^[a-f0-9]{64}$/.test(s);
-async function googleSession(u,res,status=200){
+async function googleSession(u,req,res,status=200){
  if(!u||u.role!=="user"||!u.isActive||u.emailVerified===false||u.mustChangePassword||u.totpEnabled)return res.status(403).json({message:"Use your existing account sign-in method."});
  try{u.referralCode=await referralService.ensureReferralCode(u)}catch{}
  try{u.wayneId=await wayneIdService.ensureWayneId(u)}catch{}
- return res.status(status).json({success:true,token:token(u),user:safe(u)});
+ return res.status(status).json({success:true,token:await token(u,req),user:safe(u)});
 }
 exports.googleConfig=(req,res)=>{res.set("Cache-Control","no-store");res.json({enabled:!!googleAuth.clientId(),clientId:googleAuth.clientId()})};
 exports.googleChallenge=async(req,res)=>{
@@ -181,7 +181,7 @@ exports.googleLogin=async(req,res)=>{
  const challenge=await GoogleAuthChallenge.findOne(filter);if(!challenge)return res.status(401).json({message:"Google sign-in expired. Please reload and try again."});
  let identity;try{identity=await googleAuth.verifyGoogle(req.body?.credential,challenge.nonce)}catch{return res.status(401).json({message:"Google identity could not be verified. Please reload and try again."})}
  if(!await GoogleAuthChallenge.findOneAndDelete(filter))return res.status(401).json({message:"Google sign-in has already been used. Please reload."});
- const linked=await User.findOne({googleSubject:identity.sub});if(linked)return googleSession(linked,res);
+ const linked=await User.findOne({googleSubject:identity.sub});if(linked)return await googleSession(linked,req,res);
  if(await User.exists({email:identity.email}))return res.status(409).json({message:"An account already uses this email. Sign in with your existing password. Google linking is not enabled for existing accounts."});
  if(!identity.authoritative)return res.status(400).json({message:"Use a Gmail or Google Workspace address, or register with email verification instead."});
  const signup=googleRandom();await GoogleAuthChallenge.create({_id:googleHash(signup),kind:"signup",identity:{sub:identity.sub,email:identity.email,firstName:identity.firstName,lastName:identity.lastName},expiresAt:new Date(Date.now()+10*60*1000)});
@@ -210,6 +210,6 @@ exports.googleRegister=async(req,res)=>{
  if(referrer)await Referral.create([{referrer:referrer._id,referredUser:created._id,code:enteredCode}],{session});
  const consumed=await GoogleAuthChallenge.deleteOne(filter,{session});if(consumed.deletedCount!==1)throw Object.assign(Error("Google sign-up expired."),{status:401});
  });
- return googleSession(created,res,201);
+ return await googleSession(created,req,res,201);
  }catch(e){if(e?.code===11000)return res.status(409).json({message:"Username or account already registered."});return res.status(e.status||503).json({message:e.status?e.message:"Could not create your Google account. Please try again."})}finally{if(session)await session.endSession()}
 };

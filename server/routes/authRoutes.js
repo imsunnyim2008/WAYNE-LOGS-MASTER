@@ -25,4 +25,7 @@ r.get("/google/config",c.googleConfig);
 r.post("/google/challenge",c.googleChallenge);
 r.post("/google/login",c.googleLogin);
 r.post("/google/register",c.googleRegister);
+const devices=require("../controllers/customerDeviceController");
+r.get("/devices",protect,devices.list);
+r.delete("/devices/:id",protect,devices.revoke);
 module.exports=r;

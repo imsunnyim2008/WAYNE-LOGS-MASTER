@@ -1,0 +1,18 @@
+"use strict";
+(function(){
+ const $=id=>document.getElementById(id),links=["wallet","receipts","support","settings","orders","status"];
+ const translations={
+ en:["Personal preferences","Language","Your quick links","Save preferences","Signed-in devices","Refresh devices","Back to settings","Wallet","Funding receipts","Support","Settings","Orders","System status"],
+ ig:["Nhọrọ nke onwe","Asụsụ","Ụzọ mkpirisi gị","Chekwaa nhọrọ","Ngwa ndị abanyela","Melite ndepụta ngwa","Laghachi na ntọala","Akpa ego","Akwụkwọ nnata ego","Enyemaka","Ntọala","Iwu ahịa","Ọnọdụ sistemụ"],
+ yo:["Àwọn ààyò ara ẹni","Èdè","Àwọn ọ̀nà abuja rẹ","Fi ààyò pamọ́","Àwọn ẹ̀rọ tí wọlé","Ṣe àtúnṣe àtòjọ ẹ̀rọ","Padà sí ètò","Àpò owó","Ìwé ẹ̀rí ìsanwó","Ìrànlọ́wọ́","Ètò","Àwọn àṣẹ rírà","Ipò ètò"],
+ ha:["Zaɓuɓɓukan kanka","Harshe","Hanyoyin gaggawa","Ajiye zaɓuɓɓuka","Na'urorin da suka shiga","Sabunta jerin na'urori","Komawa saituna","Waleta","Rasidin kuɗi","Taimako","Saituna","Oda","Halin tsarin"]
+ };
+ let prefs;try{prefs=JSON.parse(localStorage.getItem("wayneQuickPreferences")||"null")}catch{}prefs=prefs||{lang:"en",links:["wallet","support","orders"]};
+ function render(){const lang=Object.hasOwn(translations,$("language").value)?$("language").value:"en",t=translations[lang];document.documentElement.lang=lang;["title","languageLabel","quickTitle","save","devicesTitle","reload","back"].forEach((id,i)=>$(id).textContent=t[i]);const selected=[...$("choices").querySelectorAll("input:checked")].map(x=>x.value);$("choices").replaceChildren();links.forEach((id,i)=>{const label=document.createElement("label"),input=document.createElement("input");input.type="checkbox";input.value=id;input.checked=selected.length?selected.includes(id):prefs.links?.includes(id);label.append(input,document.createTextNode(" "+t[i+7]));$("choices").append(label,document.createElement("br"))});}
+ $("language").value=Object.hasOwn(translations,prefs.lang)?prefs.lang:"en";render();$("language").onchange=render;
+ $("save").onclick=()=>{localStorage.setItem("wayneQuickPreferences",JSON.stringify({lang:$("language").value,links:[...$("choices").querySelectorAll("input:checked")].map(x=>x.value)}));$("message").textContent="Saved on this browser."};
+ const base="https://wayne-logs-master-api.onrender.com/api/auth/devices";
+ async function api(path="",method="GET"){const token=localStorage.getItem("wayneToken");if(!token)throw Error("Sign in first.");const r=await fetch(base+path,{method,headers:{Authorization:"Bearer "+token},cache:"no-store",signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("Device management unavailable. Sign in again if necessary.");return r.json();}
+ async function load(){const area=$("deviceList");area.textContent="Checking…";try{const d=await api();area.replaceChildren();if(!d.sessions.length)area.textContent="No tracked sessions yet. Sign out and sign in again to register this browser.";for(const s of d.sessions){const p=document.createElement("p"),b=document.createElement("button");p.textContent=s.device+(s.current?" (this session)":"")+" · "+new Date(s.createdAt).toLocaleString()+" ";b.textContent="Sign out";b.onclick=async()=>{if(!confirm("End this session?"))return;b.disabled=true;try{const x=await api("/"+encodeURIComponent(s.id),"DELETE");if(x.current){localStorage.removeItem("wayneToken");localStorage.removeItem("wayneUser");location.replace("/login");return}await load()}catch(e){area.textContent=e.message}};p.append(b);area.append(p)}}catch(e){area.textContent=e.message}}
+ $("reload").onclick=load;load();
+})();
