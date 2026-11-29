@@ -1,6 +1,12 @@
 const r=require("express").Router();
 const c=require("../controllers/supportController");
+const evidence=require("../controllers/supportEvidenceController");
 const{protect,adminOnly}=require("../middleware/authMiddleware");
 r.post("/",protect,c.create);r.get("/my",protect,c.mine);r.post("/:id/replies",protect,c.customerReply);
 r.get("/admin/all",protect,adminOnly,c.adminAll);r.post("/admin/:id/replies",protect,adminOnly,c.adminReply);r.patch("/admin/:id/status",protect,adminOnly,c.adminStatus);
+r.get("/:id/evidence",protect,evidence.listCustomer);
+r.post("/:id/evidence",protect,evidence.upload);
+r.get("/:id/evidence/:evidenceId",protect,evidence.viewCustomer);
+r.get("/admin/:id/evidence",protect,adminOnly,evidence.listAdmin);
+r.get("/admin/:id/evidence/:evidenceId",protect,adminOnly,evidence.viewAdmin);
 module.exports=r;
