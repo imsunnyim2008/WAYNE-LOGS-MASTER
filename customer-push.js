@@ -1,0 +1,11 @@
+"use strict";
+(async function(){const $=id=>document.getElementById(id),panel=$("pushPanel");if(!panel||!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)||!window.isSecureContext)return;
+ const base="https://wayne-logs-master-api.onrender.com/api/auth/push";
+ async function api(path,body){const headers={};if(body!==undefined){const token=localStorage.getItem("wayneToken");if(!token)throw Error("Sign in first.");headers.Authorization="Bearer "+token;headers["Content-Type"]="application/json"}const r=await fetch(base+path,{method:body===undefined?"GET":"POST",headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(15000)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.message||"Push request unavailable.");return d}
+ let conf;try{conf=await api("/config");if(!conf.enabled)return}catch{return}panel.hidden=false;const message=$("pushMessage");
+ async function registration(){await navigator.serviceWorker.register("/sw.js",{scope:"/"});return navigator.serviceWorker.ready}
+ function key(s){const raw=atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4));return Uint8Array.from(raw,c=>c.charCodeAt(0))}
+ $("enablePush").onclick=async()=>{try{if(await Notification.requestPermission()!=="granted")throw Error("Notification permission was not granted.");const reg=await registration(),sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key(conf.publicKey)});await api("/subscribe",{subscription:sub.toJSON()});message.textContent="Notifications enabled for this signed-in device."}catch(e){message.textContent=e.message}};
+ $("disablePush").onclick=async()=>{try{const reg=await registration(),sub=await reg.pushManager.getSubscription();if(sub){try{await api("/unsubscribe",{subscription:sub.toJSON()})}finally{await sub.unsubscribe()}}message.textContent="Notifications disabled on this device."}catch(e){message.textContent=e.message}};
+ $("testPush").onclick=async()=>{try{const reg=await registration(),sub=await reg.pushManager.getSubscription();if(!sub)throw Error("Enable notifications first.");await api("/test",{subscription:sub.toJSON()});message.textContent="Test accepted by push provider."}catch(e){message.textContent=e.message}};
+})();
