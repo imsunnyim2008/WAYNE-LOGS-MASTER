@@ -24,13 +24,14 @@ function start({app,token=process.env.TELEGRAM_ADMIN_BOT_TOKEN,adminIds=process.
     }finally{clearTimeout(deadline);controllers.delete(controller)}
   }
   async function send(id,text,keyboard){await call("sendMessage",{chat_id:id,text,...(keyboard?{reply_markup:MENU}:{reply_markup:{remove_keyboard:true}})})}
+  async function resetMenu(id){await call("sendMessage",{chat_id:id,text:"Previous keyboard removed.",reply_markup:{remove_keyboard:true}});await send(id,"WAYNE LOGS ADMIN\n\n📦 Products\n🗃️ Inventory",true);console.log("Telegram admin bot: two-button keyboard refreshed")}
   async function handle(update){
     const m=update.message,id=privateSender(m);if(!id||typeof m.text!=="string")return;
     const cmd=m.text.trim().split(/\s+/)[0].split("@")[0].toLowerCase();
     if(cmd==="/id"){await send(id,"Your Telegram user ID: "+id+"\nShare only this ID with your site administrator.",admins.has(id));return}
     if(!admins.has(id)){if(cmd==="/start"||cmd==="/help")await send(id,"Private WAYNE LOGS admin bot. Access is not enabled for this Telegram account. Send /id to view your Telegram ID.");return}
     const action=m.text.trim().toLowerCase();
-    if(cmd==="/start"||cmd==="/help"){await send(id,"WAYNE LOGS ADMIN\n\n📦 Products — catalogue overview\n🗃️ Inventory — stock overview\n\nSelect a panel below.",true);return}
+    if(cmd==="/start"||cmd==="/help"){await resetMenu(id);return}
     if(cmd==="/products"||action==="📦 products"||action==="products"){
       if(mongoose.connection.readyState!==1){await send(id,"Database temporarily unavailable.",true);return}
       const rows=await Product.aggregate([{$group:{_id:"$status",count:{$sum:1}}}]).option({maxTimeMS:5000});
@@ -57,14 +58,10 @@ function start({app,token=process.env.TELEGRAM_ADMIN_BOT_TOKEN,adminIds=process.
   async function register(){
     if(stopped)return;
     try{
-      const info=await call("getWebhookInfo",{});
-      if(stopped)return;
       await call("setWebhook",{url:webhook,secret_token:secret,allowed_updates:["message"],max_connections:1,drop_pending_updates:false});
       if(stopped)return;
       console.log("Telegram admin bot: webhook active; "+(admins.size?"admin allowlist configured":"awaiting admin allowlist"));
-      if(info.url!==webhook){
-        for(const id of admins){try{await send(id,"WAYNE LOGS ADMIN\n\nMenu updated. Select Products or Inventory below.",true)}catch(e){console.warn("Telegram admin bot: menu refresh failed"+(e.status?" ("+e.status+")":""))}}
-      }
+      for(const id of admins){try{await resetMenu(id)}catch(e){console.warn("Telegram admin bot: menu refresh failed"+(e.status?" ("+e.status+")":""))}}
     }catch(e){if(stopped)return;failures++;console.warn("Telegram admin bot: webhook registration failed"+(e.status?" ("+e.status+")":""));timer=setTimeout(register,Math.max(Math.min(60000,1000*2**Math.min(failures,6)),(e.retryAfter||0)*1000));timer.unref?.()}
   }
   timer=setTimeout(register,1500);timer.unref?.();
