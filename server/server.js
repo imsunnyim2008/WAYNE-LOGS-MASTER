@@ -33,6 +33,8 @@ const{webhook:virtualAccountWebhook}=require("./controllers/virtualAccountContro
 app.disable("x-powered-by");
 app.set("trust proxy",1);
 const runtime={startedAt:new Date(),requests:0};
+const opsMetrics=require("./services/runtimeMetrics").createMetrics();
+app.use(opsMetrics.middleware);
 app.use((req,res,next)=>{runtime.requests+=1;const requestId=String(req.headers["x-request-id"]||crypto.randomUUID()).slice(0,100);req.requestId=requestId;res.setHeader("X-Request-ID",requestId);res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("X-Frame-Options","DENY");res.setHeader("Referrer-Policy","no-referrer");res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=(), payment=()");res.setHeader("X-Permitted-Cross-Domain-Policies","none");res.setHeader("Cross-Origin-Resource-Policy","same-site");if(process.env.NODE_ENV==="production")res.setHeader("Strict-Transport-Security","max-age=31536000; includeSubDomains");if(req.path.startsWith("/api/")){res.setHeader("Cache-Control","no-store");res.setHeader("Content-Security-Policy","default-src 'none'; base-uri 'none'; frame-ancestors 'none'");}next()});
 const allowedOrigins=new Set([process.env.FRONTEND_URL,"https://waynelogs.com","https://www.waynelogs.com","http://localhost:5500","http://127.0.0.1:5500"].concat(String(process.env.ALLOWED_ORIGINS||"").split(",")).map(v=>String(v||"").trim().replace(/\/$/,"")).filter(Boolean));
 app.use(cors({origin(origin,callback){if(!origin||allowedOrigins.has(String(origin).replace(/\/$/,"")))return callback(null,true);return callback(new Error("Origin not allowed"))},credentials:false,methods:["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allowedHeaders:["Content-Type","Authorization"]}));
@@ -130,6 +132,8 @@ app.use("/api/notifications",notificationRoutes);
 app.use("/api/referrals",referralRoutes);
 app.use("/api/audit",auditRoutes);
 app.use("/api/security",securityRoutes);
+const {protect:protectOperations}=require("./middleware/authMiddleware");
+app.get("/api/admin-config/operations-metrics",protectOperations,(req,res)=>{if(req.user.role!=="admin")return res.status(403).json({message:"Owner access required."});res.json(opsMetrics.snapshot())});
 app.use("/api/admin-config",adminConfigRoutes);
 app.get("/",(req,res)=>res.json({success:true,message:"WAYNE LOGS MASTER API"}));
 app.get("/api/test",(req,res)=>res.json({success:true,message:"Backend online"}));

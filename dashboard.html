@@ -102,7 +102,7 @@ html.wayne-dark-mode body.funds-page{--fund-bg:#091725;--fund-card:#102337;--fun
 .funds-extra .wayne-id code,.funds-extra .copy-id{background:var(--fund-soft);color:var(--fund-blue);border:1px solid var(--fund-line)}
 #topupForm,#transactions{scroll-margin-top:80px}
 @media(max-width:360px){.funds-page .dash-wrap{width:calc(100% - 18px)}.funds-card-body,.funds-card-head{padding:13px}.funds-tx{gap:7px;padding-inline:9px}.funds-page .market-page-header-inner{padding:0 8px!important}}
-</style></head><body class="funds-page"><header class="market-page-header">
+</style><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/experience.css"><script src="/pwa.js" defer></script></head><body class="funds-page"><header class="market-page-header">
     <div class="market-page-header-inner">
       <button class="market-menu-btn" id="marketMenuBtn" type="button" aria-label="Open menu" aria-controls="marketSidePanel" aria-expanded="false">
         <svg class="market-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -231,5 +231,5 @@ loadVirtualBank().catch(error=>{$("dvaStatus").textContent=error.message||"Bank-
   document.getElementById("sideLogout").hidden=false;
   document.getElementById("sideLogout").onclick=()=>{localStorage.removeItem("wayneToken");localStorage.removeItem("wayneUser");location.href="login.html"};
   window.addEventListener("hashchange",()=>{if(location.hash==="#transactions"){$("transactionHistory").open=true;$("transactions").scrollIntoView({block:"start"})}});load().then(verifyReturn).catch(x=>show(x.message));
-</script></body></html>
+</script><nav class="wayne-utility-links" aria-label="Website utilities"><a href="/status">System status</a><button id="wayneInstall" type="button" hidden>Install app</button></nav></body></html>
 
