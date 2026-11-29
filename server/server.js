@@ -87,6 +87,7 @@ app.post("/api/wallet/webhooks/:provider",express.raw({type:"application/json",l
 app.use(express.json({limit:"6mb"}));
 app.use(express.urlencoded({extended:true,limit:"2mb"}));
 app.use(auditMiddleware);
+app.use(require("./services/securityControls").moneyLockdown);
 function createRateLimiter({windowMs,max,message}){
   const attempts=new Map(),cleanup=setInterval(()=>{const now=Date.now();for(const[key,value]of attempts)if(value.resetAt<=now)attempts.delete(key)},Math.min(windowMs,300000));cleanup.unref?.();
   return(req,res,next)=>{const now=Date.now(),key=String(req.ip||req.socket?.remoteAddress||"unknown"),current=attempts.get(key);if(attempts.size>10000)for(const[id,value]of attempts)if(value.resetAt<=now)attempts.delete(id);if(!current||current.resetAt<=now){attempts.set(key,{count:1,resetAt:now+windowMs});res.setHeader("RateLimit-Limit",String(max));res.setHeader("RateLimit-Remaining",String(max-1));return next()}if(current.count>=max){res.setHeader("Retry-After",Math.max(1,Math.ceil((current.resetAt-now)/1000)));res.setHeader("RateLimit-Remaining","0");return res.status(429).json({message})}current.count+=1;res.setHeader("RateLimit-Limit",String(max));res.setHeader("RateLimit-Remaining",String(Math.max(0,max-current.count)));next()};
@@ -133,7 +134,7 @@ app.use("/api/referrals",referralRoutes);
 app.use("/api/audit",auditRoutes);
 app.use("/api/security",securityRoutes);
 const {protect:protectOperations}=require("./middleware/authMiddleware");
-app.get("/api/admin-config/operations-metrics",protectOperations,(req,res)=>{if(req.user.role!=="admin")return res.status(403).json({message:"Owner access required."});res.json(opsMetrics.snapshot())});
+app.get("/api/admin-config/operations-metrics",protectOperations,(req,res)=>{if(req.user.role!=="admin")return res.status(403).json({message:"Owner access required."});res.json({...opsMetrics.snapshot(),moneyLockdown:process.env.EMERGENCY_MONEY_LOCKDOWN==="true"})});
 const opsReview=require("./controllers/operationsController");
 app.get("/api/admin-config/operations-search",protectOperations,opsReview.owner,opsReview.search);
 app.get("/api/admin-config/operations-review",protectOperations,opsReview.owner,opsReview.review);

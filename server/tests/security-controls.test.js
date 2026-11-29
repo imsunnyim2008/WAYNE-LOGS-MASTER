@@ -1,0 +1,16 @@
+"use strict";
+const assert=require("node:assert/strict"),{isLockedMutation,moneyLockdown,createAlertGate}=require("../services/securityControls");
+assert.equal(isLockedMutation("POST","/api/wallet/transfers"),true);
+assert.equal(isLockedMutation("POST","/api/orders/123/wallet/pay"),true);
+assert.equal(isLockedMutation("PATCH","/api/orders/admin/123/status"),true);
+assert.equal(isLockedMutation("POST","/api/wallet/webhooks/paystack"),false);
+assert.equal(isLockedMutation("POST","/api/wallet/topups/verify"),false);
+assert.equal(isLockedMutation("GET","/api/wallet/admin/transactions"),false);
+let t=1000;const allow=createAlertGate({now:()=>t,cooldownMs:100,max:2});
+assert.equal(allow("a"),true);assert.equal(allow("a"),false);assert.equal(allow("b"),true);assert.equal(allow("c"),false);t=1101;assert.equal(allow("a"),true);
+const before=process.env.EMERGENCY_MONEY_LOCKDOWN;process.env.EMERGENCY_MONEY_LOCKDOWN="true";let status=0,passed=0;
+const res={status(n){status=n;return this},json(){}};
+moneyLockdown({method:"POST",path:"/api/wallet/transfers/"},res,()=>passed++);assert.equal(status,503);
+moneyLockdown({method:"POST",path:"/api/wallet/webhooks/paystack"},res,()=>passed++);assert.equal(passed,1);
+if(before===undefined)delete process.env.EMERGENCY_MONEY_LOCKDOWN;else process.env.EMERGENCY_MONEY_LOCKDOWN=before;
+console.log("Security controls tests passed");
