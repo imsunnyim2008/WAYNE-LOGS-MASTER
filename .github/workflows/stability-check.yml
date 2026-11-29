@@ -78,6 +78,7 @@ jobs:
         run: |
           node tests/purchase-staging.mongo.test.js
           node tests/paystack-dva-staging.mongo.test.js
+          node tests/isolated-api.mongo.test.js
         env:
           CI: "true"
           WAYNE_RUN_DISPOSABLE_DB_TESTS: "1"
