@@ -174,9 +174,11 @@ httpServer.requestTimeout=Number(process.env.REQUEST_TIMEOUT_MS||30000);
 httpServer.headersTimeout=Math.max(httpServer.requestTimeout+5000,35000);
 httpServer.keepAliveTimeout=5000;
 connectDatabase();
+const stopTelegramAdminBot=require("./services/telegramAdminBot").start();
 async function shutdown(signal){
   if(shuttingDown)return;
   shuttingDown=true;
+  stopTelegramAdminBot();
   console.log(signal+" received; shutting down safely.");
   if(retryTimer)clearTimeout(retryTimer);
   if(maintenanceTimer)clearInterval(maintenanceTimer);
