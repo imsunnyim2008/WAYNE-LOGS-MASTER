@@ -12,6 +12,7 @@ const adminLoginIdentifier=require("../services/adminLoginIdentifier");
 const verification=require("./emailVerificationController");
 const verificationTokens=require("../services/verificationTokens");
 const token=u=>jwt.sign({id:u._id,role:u.role,sv:Number(u.sessionVersion||0)},process.env.JWT_SECRET,{expiresIn:["admin","staff"].includes(u.role)?"2h":"7d"});
+const allowLoginWarning=require("../services/securityControls").createAlertGate();
 const attempts=new Map(),WINDOW=15*60*1000,MAX_ATTEMPTS=5;
 function attemptKey(req,email){return String(req.ip||req.socket?.remoteAddress||"")+"|"+String(email||"").toLowerCase()}
 const safe=u=>({id:u._id,wayneId:u.wayneId||"",username:u.username||"",firstName:u.firstName,lastName:u.lastName,email:u.email,phone:u.phone,role:u.role,staffPermissions:u.staffPermissions||[],isActive:u.isActive,walletBalanceKobo:u.walletBalanceKobo||0,referralCode:u.referralCode||"",mustChangePassword:!!u.mustChangePassword,notificationPreferences:u.notificationPreferences||{orderUpdates:true,walletAlerts:true,productAnnouncements:true,promotions:false},createdAt:u.createdAt});
@@ -77,6 +78,7 @@ exports.login=async(req,res)=>{
     if(!u||!(await bcrypt.compare(password||"",u.password))){
       const active=record&&record.until>now?record:{count:0,until:now+WINDOW};active.count++;attempts.set(key,active);
       if(u&&["admin","staff"].includes(u.role))AuditLog.create({admin:u._id,action:"auth.failed",entity:"security",summary:"Incorrect password submitted at administrator login.",ipAddress:String(req.ip||"").slice(0,100),userAgent:String(req.get("user-agent")||"").slice(0,300),metadata:{count:active.count}}).catch(()=>{});
+      if(process.env.ADMIN_LOGIN_ALERTS==="true"&&u?.role==="admin"&&u.isActive&&active.count>=MAX_ATTEMPTS&&emailService.isConfigured()&&allowLoginWarning(String(u._id)))emailService.sendAdminLoginWarning({to:u.email}).catch(()=>{});
       return res.status(401).json({message:"Invalid email or password."})
     }
     if(!u.isActive) return res.status(403).json({message:"Account disabled."});

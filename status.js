@@ -1,0 +1,4 @@
+"use strict";
+const statusEl=document.getElementById("apiStatus"),checked=document.getElementById("checked"),refresh=document.getElementById("refresh");
+async function probe(){refresh.disabled=true;statusEl.textContent="Checking…";statusEl.className="status";try{const r=await fetch("https://wayne-logs-master-api.onrender.com/api/health",{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(12000)});const d=await r.json();if(!r.ok||d.status!=="ready")throw Error();statusEl.textContent="Reachable";statusEl.className="status ok"}catch{statusEl.textContent="Unavailable or blocked from this browser";statusEl.className="status bad"}finally{checked.textContent="Last checked: "+new Date().toLocaleString();refresh.disabled=false}}
+refresh.onclick=probe;probe();

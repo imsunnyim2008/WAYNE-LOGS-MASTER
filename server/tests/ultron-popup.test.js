@@ -28,14 +28,22 @@ assert(!config.includes('window.waynePopup(message,kind,options.title)'),"Normal
 assert(feedback.includes('window.wayneToast(message,kind)'),"Regular alerts should be non-blocking.");
 const pages=["admin","dashboard","force-change-password","forgot-password","index","login","notifications","orders","pay","profile","register","reset-password","settings","support","verify-email","wallet"];
 const version="20261113-no-auto-modal";
-for(const page of pages){
+for(const page of pages.filter(name=>name!=="support")){
  const html=fs.readFileSync(path.join(root,page+".html"),"utf8");
- assert(html.includes("config.js?v="+(page==="dashboard"?"20261127-wallet-back":version)),page+" must load fresh site-wide config.");
+ assert(html.includes("config.js?v="+(page==="dashboard"?"20261127-wallet-back":page==="admin"?"20261128-admin-navigation2":version)),page+" must load fresh site-wide config.");
  if(!["pay","verify-email"].includes(page)){
    assert(html.includes("feedback.js?v="+version),page+" must load fresh site-wide feedback.");
  }
  assert(!html.includes("config.js?v=20261112"),page+" must not use cached legacy popup handlers.");
 }
+// Support was replaced with an isolated chat interface rather than shared popup scripts.
+const support=fs.readFileSync(path.join(root,"support.html"),"utf8");
+const supportChat=fs.readFileSync(path.join(root,"support-chat.js"),"utf8");
+assert(support.includes('/support-chat.js?v=20261129-1'));
+assert(!support.includes("config.js?v=20261112"));
+assert(!supportChat.includes("window.fetch=async function"));
+assert(!supportChat.includes('sessionStorage.setItem("wayneFeedbackPending"'));
+assert(!supportChat.includes('sessionStorage.setItem("waynePendingToast"'));
 const orders=fs.readFileSync(path.join(root,"orders.html"),"utf8");
 assert(orders.includes('if(selected?.paymentStatus==="paid")show('),"Order success must require verified paid status.");
 assert(orders.includes('next.searchParams.delete("walletPurchase")'),"Remove navigation confirmation flag after first load.");

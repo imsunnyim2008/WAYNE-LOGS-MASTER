@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "WAYNE LOGS",
+  "short_name": "WAYNE LOGS",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f8fc",
+  "theme_color": "#0f2d53",
+  "icons": [
+    {
+      "src": "/assets/wayne-app.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

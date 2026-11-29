@@ -29,7 +29,7 @@ body.settings-page{background:var(--set-bg)!important;color:var(--set-text)!impo
 body.settings-dark{--set-bg:#071422;--set-card:#0d2135;--set-text:#eef7ff;--set-muted:#9cb1c8;--set-line:#223c55;--set-soft:#102f48}.settings-dark .nav{background:#091b2c}.settings-dark .field input,.settings-dark .field select{color-scheme:dark}
 @media(max-width:650px){.settings-wrap{margin-top:23px}.settings-head{display:block}.settings-head h1{font-size:30px}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.settings-card{padding:19px;border-radius:18px}.nav-actions a:not(:first-child){display:none}}
 </style>
-</head>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/experience.css"><script src="/pwa.js" defer></script></head>
 <body class="settings-page">
 <nav class="nav"><div class="container nav-inner"><a class="brand" href="index.html"><span class="brand-mark">W</span><span>WAYNE LOGS</span></a><div class="nav-actions"><a class="ghost-btn" href="index.html">Shop</a><a class="ghost-btn" href="profile.html">Profile</a><button class="ghost-btn" id="logout">Logout</button></div></div></nav>
 <main class="settings-wrap">
@@ -75,4 +75,4 @@ $("preferencesForm").onsubmit=async e=>{e.preventDefault();try{const body={order
 $("logoutAll").onclick=async()=>{if(!confirm("Log out this account from every device?"))return;try{await api("/api/auth/logout-all",{method:"POST"});localStorage.removeItem("wayneToken");localStorage.removeItem("wayneUser");location.replace("login.html")}catch(e){message(e.message,"error")}};
 const savedTheme=localStorage.getItem("wayneAppearance")||"system";$("appearance").value=savedTheme;window.wayneApplyAppearance?.(savedTheme);$("appearance").onchange=e=>{window.wayneApplyAppearance?.(e.target.value);message("Appearance saved across WAYNE LOGS.")};
 $("logout").onclick=()=>{localStorage.removeItem("wayneToken");localStorage.removeItem("wayneUser");location.href="login.html"};load();
-</script></body></html>
+</script><nav class="wayne-utility-links" aria-label="Website utilities"><a href="/status">System status</a><button id="wayneInstall" type="button" hidden>Install app</button></nav></body></html>

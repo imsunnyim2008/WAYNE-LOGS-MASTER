@@ -1,6 +1,11 @@
 name: WAYNE VAULT encrypted backup
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '15 2 * * *'
+concurrency:
+  group: wayne-vault-backup
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
