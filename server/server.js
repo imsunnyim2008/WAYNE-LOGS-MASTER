@@ -123,6 +123,7 @@ app.use("/api/employees",require("./routes/employeePortalRoutes"));
 app.use("/api/auth/google/challenge",createRateLimiter({windowMs:15*60*1000,max:30,message:"Too many Google sign-in attempts."}));
 app.use("/api/auth/google/login",createRateLimiter({windowMs:15*60*1000,max:20,message:"Too many Google sign-in attempts."}));
 app.use("/api/auth/google/register",createRateLimiter({windowMs:15*60*1000,max:10,message:"Too many Google account creation attempts."}));
+app.use("/api/auth/passkeys",createRateLimiter({windowMs:15*60*1000,max:30,message:"Too many passkey requests."}));
 app.use("/api/auth",authRoutes);
 app.use("/api/products",productRoutes);
 app.use("/api/orders",orderRoutes);
