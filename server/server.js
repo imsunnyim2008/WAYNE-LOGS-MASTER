@@ -123,6 +123,8 @@ app.use("/api/employees",require("./routes/employeePortalRoutes"));
 app.use("/api/auth/google/challenge",createRateLimiter({windowMs:15*60*1000,max:30,message:"Too many Google sign-in attempts."}));
 app.use("/api/auth/google/login",createRateLimiter({windowMs:15*60*1000,max:20,message:"Too many Google sign-in attempts."}));
 app.use("/api/auth/google/register",createRateLimiter({windowMs:15*60*1000,max:10,message:"Too many Google account creation attempts."}));
+app.use("/api/auth/passkeys",createRateLimiter({windowMs:15*60*1000,max:30,message:"Too many passkey requests."}));
+app.use("/api/auth/push",createRateLimiter({windowMs:15*60*1000,max:15,message:"Too many push requests."}));
 app.use("/api/auth",authRoutes);
 app.use("/api/products",productRoutes);
 app.use("/api/orders",orderRoutes);
@@ -136,6 +138,8 @@ app.use("/api/security",securityRoutes);
 const {protect:protectOperations}=require("./middleware/authMiddleware");
 app.get("/api/admin-config/operations-metrics",protectOperations,(req,res)=>{if(req.user.role!=="admin")return res.status(403).json({message:"Owner access required."});res.json({...opsMetrics.snapshot(),moneyLockdown:process.env.EMERGENCY_MONEY_LOCKDOWN==="true"})});
 const opsReview=require("./controllers/operationsController");
+const riskMonitor=require("./services/riskMonitor");
+app.get("/api/admin-config/operations-risk",protectOperations,opsReview.owner,(req,res)=>res.json(riskMonitor.status()));
 app.get("/api/admin-config/operations-search",protectOperations,opsReview.owner,opsReview.search);
 app.get("/api/admin-config/operations-review",protectOperations,opsReview.owner,opsReview.review);
 app.get("/api/wallet/funding-receipt",protectOperations,opsReview.receipt);
@@ -149,7 +153,7 @@ const stopTelegramAdminBot=require("./services/telegramAdminBot").start({app});
 app.use("/api",(req,res)=>res.status(404).json({message:"API route not found."}));
 app.use((error,req,res,next)=>{if(res.headersSent)return next(error);const invalidJson=error instanceof SyntaxError&&error.status===400&&"body" in error,blocked=error?.message==="Origin not allowed",status=invalidJson?400:blocked?403:Number(error?.status||error?.statusCode)||500;if(status>=500)console.error(`[${req.requestId||"no-request-id"}] Request failed:`,error?.message||error);res.status(status).json({message:invalidJson?"The request contains invalid JSON.":blocked?"This website origin is not allowed.":status>=500?"The server could not complete this request.":error.message||"Request failed.",requestId:req.requestId})});
 const PORT=process.env.PORT||5000;
-let httpServer,maintenanceTimer,retryTimer,shuttingDown=false,connecting=false;
+let httpServer,maintenanceTimer,riskTimer,retryTimer,shuttingDown=false,connecting=false;
 let retryDelayMs=5000;
 mongoose.connection.on("disconnected",()=>console.error("MongoDB disconnected"));
 mongoose.connection.on("reconnected",()=>console.log("MongoDB reconnected"));
@@ -158,6 +162,7 @@ function startMaintenance(){
   maintenance.reconcileInventoryStock().catch(error=>{maintenance.recordError(error);console.error("Initial stock reconciliation failed:",error.message)});
   maintenanceTimer=setInterval(()=>maintenance.reconcileInventoryStock().catch(error=>{maintenance.recordError(error);console.error("Scheduled stock reconciliation failed:",error.message)}),5*60*1000);
   maintenanceTimer.unref?.();
+  if(process.env.RISK_MONITOR_ENABLED==="true"){riskMonitor.scan().catch(()=>{});riskTimer=setInterval(()=>riskMonitor.scan().catch(()=>{}),15*60000);riskTimer.unref?.();}
 }
 async function connectDatabase(){
   if(shuttingDown||connecting||mongoose.connection.readyState===1)return;
@@ -191,6 +196,7 @@ async function shutdown(signal){
   console.log(signal+" received; shutting down safely.");
   if(retryTimer)clearTimeout(retryTimer);
   if(maintenanceTimer)clearInterval(maintenanceTimer);
+  if(riskTimer)clearInterval(riskTimer);
   const force=setTimeout(()=>process.exit(1),10000);
   force.unref?.();
   if(httpServer)await new Promise(resolve=>httpServer.close(resolve));

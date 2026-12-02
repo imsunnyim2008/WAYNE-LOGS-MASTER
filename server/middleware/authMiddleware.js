@@ -11,7 +11,8 @@ exports.protect = async (req,res,next) => {
     if(user.role==="user"&&user.emailVerified===false)return res.status(403).json({success:false,code:"EMAIL_NOT_VERIFIED",message:"Verify your email before using this account."});
     if(Number(decoded.sv||0)!==Number(user.sessionVersion||0))return res.status(401).json({success:false,message:"Your session has ended. Please login again."});
     if(user.role==="user"&&user.mustChangePassword&&!req.originalUrl.startsWith("/api/auth/change-password"))return res.status(403).json({success:false,code:"PASSWORD_CHANGE_REQUIRED",message:"Create a new private password before continuing."});
-    req.user=user; next();
+    if(!await require("../services/customerSessions").active(decoded,user))return res.status(401).json({message:"This device session has ended. Please sign in again."});
+    req.sessionId=decoded.sid||null;req.user=user; next();
   }catch(e){ return res.status(401).json({success:false,message:"Invalid or expired login token."}); }
 };
 const permissionFor=req=>{const p=req.originalUrl.toLowerCase();if(p.includes("/products"))return"products";if(p.includes("/orders"))return"orders";if(p.includes("/wallet"))return"payments";if(p.includes("/support")||p.includes("/notifications"))return"communications";if(p.includes("/settings")||p.includes("/admin-config/store"))return"settings";if(p.includes("/audit")||p.includes("/security"))return"security";return"customers"};

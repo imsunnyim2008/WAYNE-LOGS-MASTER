@@ -1,0 +1,1 @@
+"use strict";const assert=require("node:assert/strict"),{evaluate}=require("../services/riskMonitor");const r=evaluate({loginFailures:5,repeatedFailures:0,negative:1,duplicateReferences:0});assert.deepEqual(r.map(x=>x.review),[true,false,true,false]);console.log("Risk monitor rule tests passed");
